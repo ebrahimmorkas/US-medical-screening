@@ -1,13 +1,10 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../data/repository.dart';
 import '../models/participant.dart';
-import '../services/its_card_reader.dart';
 import '../widgets/family_checklist.dart';
+import '../widgets/its_input.dart';
+import '../widgets/table_picker.dart';
 
 /// Enter (or capture) an ITS number and show that person's family from the device.
 class ManualTab extends StatefulWidget {
@@ -23,12 +20,23 @@ class ManualTab extends StatefulWidget {
 class _ManualTabState extends State<ManualTab> with AutomaticKeepAliveClientMixin {
   final _controller = TextEditingController();
   final _focus = FocusNode();
-  final _cardReader = ItsCardReader();
 
   String? _error; // e.g. "ITS Not present"
-  String? _photoPath; // last captured card
   Participant? _person; // the person whose ITS was entered
   Family? _family;
+  List<Participant> _selected = []; // members present now (ticked in the checklist)
+  LocalDateInfo? _info; // today's download: table mode
+  TableInfo? _table; // table chosen for the selected people
+  bool _saving = false;
+  String? _lastSaved; // confirmation of the previous save
+
+  @override
+  void initState() {
+    super.initState();
+    widget.repo.db.dateInfo(widget.date).then((info) {
+      if (mounted) setState(() => _info = info);
+    });
+  }
 
   @override
   bool get wantKeepAlive => true; // keep the result when switching to NFC and back
@@ -57,6 +65,9 @@ class _ManualTabState extends State<ManualTab> with AutomaticKeepAliveClientMixi
       _error = person == null ? 'ITS Not present' : null;
       _person = person;
       _family = family;
+      _selected = family == null ? [] : defaultSelection(family);
+      _table = null;
+      if (person != null) _lastSaved = null;
     });
     if (person != null) _focus.unfocus();
   }
@@ -67,34 +78,62 @@ class _ManualTabState extends State<ManualTab> with AutomaticKeepAliveClientMixi
       _error = null;
       _person = null;
       _family = null;
-      _photoPath = null;
+      _selected = [];
+      _table = null;
     });
     _focus.requestFocus();
   }
 
-  Future<void> _captureCard() async {
-    final messenger = ScaffoldMessenger.of(context);
-    final XFile? photo;
+  bool get _assignsTables => _info?.assignsTables ?? false;
+
+  String _people(int n) => '$n ${n == 1 ? 'person' : 'people'}';
+
+  Future<void> _chooseTable() async {
+    final table = await showTablePicker(
+      context,
+      repo: widget.repo,
+      date: widget.date,
+      people: _selected,
+      current: _table?.number,
+    );
+    if (table != null && mounted) setState(() => _table = table);
+  }
+
+  /// Stores the save on the device and returns at once; the server gets it in the background.
+  Future<void> _save() async {
+    if (_assignsTables && _table == null) {
+      await _chooseTable();
+      if (_table == null || !mounted) return;
+    }
+    final people = List.of(_selected);
+    final table = _assignsTables ? _table : null;
+    setState(() => _saving = true);
     try {
-      photo = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 85, maxWidth: 1600);
+      await widget.repo.save(
+        date: widget.date,
+        scannedIts: _person!.its,
+        people: people,
+        tableNumber: table?.number,
+      );
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Could not open the camera: $e')));
+      if (mounted) {
+        setState(() => _saving = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not save on this device: $e')));
+      }
       return;
     }
-    if (photo == null || !mounted) return;
-    setState(() => _photoPath = photo!.path);
-
-    final its = await _cardReader.readIts(photo.path);
-    if (!mounted) return;
-    if (its != null) {
-      _controller.text = its;
-      await _lookup();
-    } else {
-      messenger.showSnackBar(const SnackBar(
-        content: Text('Card captured. Reading the ITS from the photo is coming soon - please type the ITS number.'),
-      ));
-      _focus.requestFocus();
+    String message = 'Saved ${_people(people.length)}';
+    if (table != null) {
+      final now = (await widget.repo.db.tables(widget.date)).where((t) => t.number == table.number).firstOrNull;
+      message = 'Saved ${_people(people.length)} to ${table.name}'
+          '${now == null ? '' : ' · ${table.name} now has ${_people(now.people)}'}';
     }
+    if (!mounted) return;
+    _clear(); // ready for the next card
+    setState(() {
+      _saving = false;
+      _lastSaved = message;
+    });
   }
 
   @override
@@ -105,68 +144,72 @@ class _ManualTabState extends State<ManualTab> with AutomaticKeepAliveClientMixi
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _controller,
-                focusNode: _focus,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                textInputAction: TextInputAction.search,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(8)],
-                style: theme.textTheme.titleLarge?.copyWith(letterSpacing: 2),
-                decoration: InputDecoration(
-                  labelText: 'ITS number',
-                  hintText: '8 digits',
-                  border: const OutlineInputBorder(),
-                  counterText: '',
-                  suffixIcon: _controller.text.isEmpty
-                      ? null
-                      : IconButton(tooltip: 'Clear', icon: const Icon(Icons.clear), onPressed: _clear),
-                ),
-                onChanged: (v) {
-                  setState(() => _error = null);
-                  if (v.length == 8) _lookup(); // look up as soon as the 8th digit is typed
-                },
-                onSubmitted: (_) => _lookup(),
-              ),
-            ),
-            const SizedBox(width: 8),
-            SizedBox(
-              height: 64,
-              child: FilledButton(onPressed: _lookup, child: const Icon(Icons.search)),
-            ),
-          ],
+        ItsInput(
+          controller: _controller,
+          focusNode: _focus,
+          onLookup: (_) => _lookup(),
+          onEdited: () => setState(() => _error = null),
+          onClear: _clear,
         ),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: _captureCard,
-          icon: const Icon(Icons.photo_camera_outlined),
-          label: const Text('Capture ITS card'),
-        ),
-        if (_photoPath != null) ...[
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: Image.file(File(_photoPath!), height: 160, fit: BoxFit.cover),
-          ),
-          if (!ItsCardReader.isAvailable)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text('Automatic ITS reading (OCR) is coming soon.', style: theme.textTheme.bodySmall),
-            ),
-        ],
         const SizedBox(height: 16),
+        if (_lastSaved != null) _SuccessCard(_lastSaved!),
         if (_error != null) _ErrorCard(message: _error!, its: _controller.text),
         if (_person != null && _family != null)
           FamilyChecklist(
             key: ValueKey('${widget.date}-${_person!.its}'),
             family: _family!,
             searchedIts: _person!.its,
+            onChanged: (selected) => setState(() => _selected = selected),
           ),
+        if (_family != null) ...[
+          const SizedBox(height: 12),
+          if (_assignsTables)
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              onPressed: _selected.isEmpty || _saving ? null : _chooseTable,
+              icon: const Icon(Icons.table_restaurant),
+              label: Text(_table == null ? 'Choose table' : '${_table!.name} · tap to change'),
+            )
+          else
+            Text(
+              _info?.tableMode == null
+                  ? 'The table mode is not set for today, so people are saved without a table. '
+                      'Ask the admin, then tap "Check for updates" on the home screen.'
+                  : 'Tables are not assigned today - Save records who is present.',
+              style: theme.textTheme.bodySmall,
+            ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            onPressed: _selected.isEmpty || _saving || (_assignsTables && _table == null) ? null : _save,
+            icon: const Icon(Icons.save),
+            label: Text(_selected.isEmpty
+                ? 'Select who is present'
+                : _assignsTables && _table == null
+                    ? 'Choose a table to save'
+                    : 'Save ${_people(_selected.length)}'),
+          ),
+        ],
       ],
+    );
+  }
+}
+
+class _SuccessCard extends StatelessWidget {
+  const _SuccessCard(this.message);
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      color: scheme.primaryContainer,
+      child: ListTile(
+        leading: Icon(Icons.check_circle, color: scheme.onPrimaryContainer, size: 32),
+        title: Text(message, style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.bold)),
+        subtitle: Text('Enter the next ITS number. Sending to the server happens in the background (see the top bar).',
+            style: TextStyle(color: scheme.onPrimaryContainer)),
+      ),
     );
   }
 }

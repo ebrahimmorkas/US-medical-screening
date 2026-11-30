@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../data/repository.dart';
+import '../widgets/save_status.dart';
 import 'manual_tab.dart';
 
-/// Screening for one date: find a person by NFC card or manually, then pick family members.
+/// Screening for one date: find a person by NFC card or manually, pick who is present, choose a table, save.
 class ScreeningScreen extends StatelessWidget {
   const ScreeningScreen({super.key, required this.repo, required this.date});
 
@@ -18,6 +19,7 @@ class ScreeningScreen extends StatelessWidget {
       child: Scaffold(
         appBar: AppBar(
           title: Text('Screening · $date'),
+          actions: [SaveStatusButton(queue: repo.saves)],
           bottom: const TabBar(tabs: [
             Tab(icon: Icon(Icons.nfc), text: 'NFC'),
             Tab(icon: Icon(Icons.keyboard), text: 'Manual'),

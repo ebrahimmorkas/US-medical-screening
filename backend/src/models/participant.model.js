@@ -12,6 +12,11 @@ const participantSchema = new mongoose.Schema(
     name: { type: String, trim: true, default: '' },
     isHof: { type: Boolean, required: true, default: false },
     hofId: { type: String, required: true, match: ITS },
+    // Screening table this person was sent to (null = not assigned yet)
+    tableNumber: { type: Number, default: null, min: 1 },
+    tableAssignedAt: { type: Date, default: null },
+    // First time this person was saved as present by the scanning app (null = not yet)
+    checkedInAt: { type: Date, default: null },
     uploadBatch: { type: String },
   },
   { timestamps: true },
@@ -20,6 +25,7 @@ const participantSchema = new mongoose.Schema(
 // The same ITS can appear once per date
 participantSchema.index({ screeningDate: 1, itsNumber: 1 }, { unique: true });
 participantSchema.index({ screeningDate: 1, hofId: 1 });
+participantSchema.index({ screeningDate: 1, tableNumber: 1 });
 // One HOF per HOF ID per date
 participantSchema.index(
   { screeningDate: 1, hofId: 1, isHof: 1 },

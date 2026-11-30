@@ -1,11 +1,13 @@
 import 'dotenv/config';
 import app from './app.js';
 import { connectDB } from './config/db.js';
+import { ensureSuperAdmin } from './controllers/auth.controller.js';
 
 const PORT = process.env.PORT || 5000;
 
 try {
   await connectDB();
+  await ensureSuperAdmin(); // creates the super admin the first time; it creates all other users
 
   const server = app.listen(PORT);
 

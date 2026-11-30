@@ -1,4 +1,8 @@
+import { testsOf } from './screening.controller.js';
 import Participant from '../models/participant.model.js';
+import ScreeningTable from '../models/screeningTable.model.js';
+import Screening from '../models/screening.model.js';
+import { tablesWithCounts } from './table.controller.js';
 import { ITS_REGEX, readFamilyWorkbook, buildTemplate } from '../utils/excel.js';
 
 // All participant data belongs to a screening date (req.screeningDate, set by requireDate).
@@ -171,30 +175,53 @@ export const listParticipants = async (req, res) => {
 };
 
 // GET /api/participants/sync?date=YYYY-MM-DD&version=<token>
-// Every person for the date in one compact response, for apps that keep an offline copy.
-// `version` changes whenever people are added, updated or removed. If the app sends the version
+// Everything the scanning app needs for the date in one compact response, kept offline on the device:
+// the table mode, the tables (with how many people each has) and every person (with their table).
+// `version` changes whenever people, tables or settings change. If the app sends the version
 // it already has and nothing changed, only { upToDate: true } is returned (no data transferred).
 export const syncParticipants = async (req, res) => {
   const { screeningDate } = req;
-  const [stats] = await Participant.aggregate([
-    { $match: { screeningDate } },
-    { $group: { _id: null, count: { $sum: 1 }, lastUpdated: { $max: '$updatedAt' } } },
+  const lastChange = (Model) =>
+    Model.aggregate([
+      { $match: { screeningDate } },
+      { $group: { _id: null, count: { $sum: 1 }, lastUpdated: { $max: '$updatedAt' } } },
+    ]).then(([s]) => s ?? { count: 0, lastUpdated: null });
+  const [people, tables, settings] = await Promise.all([
+    lastChange(Participant),
+    lastChange(ScreeningTable),
+    Screening.findOne({ screeningDate }, 'tableMode tests updatedAt').lean(),
   ]);
-  const count = stats?.count ?? 0;
-  const version = `${count}-${stats?.lastUpdated ? stats.lastUpdated.getTime() : 0}`;
+  const stamp = (d) => (d ? d.getTime() : 0);
+  const version = [
+    people.count, stamp(people.lastUpdated), tables.count, stamp(tables.lastUpdated), stamp(settings?.updatedAt),
+  ].join('-');
 
-  if (req.query.version === version) return res.json({ screeningDate, version, upToDate: true, count });
+  if (req.query.version === version) {
+    return res.json({ screeningDate, version, upToDate: true, count: people.count });
+  }
 
-  const people = await Participant.find({ screeningDate }, 'itsNumber name isHof hofId -_id')
-    .sort({ itsNumber: 1 })
-    .lean();
+  const [list, tableList] = await Promise.all([
+    Participant.find({ screeningDate }, 'itsNumber name isHof hofId tableNumber checkedInAt -_id').sort({ itsNumber: 1 }).lean(),
+    tablesWithCounts(screeningDate),
+  ]);
   res.json({
     screeningDate,
     version,
     upToDate: false,
-    count: people.length,
-    // A family = everyone with the same hofId; isHof marks its head.
-    participants: people.map((p) => ({ its: p.itsNumber, name: p.name, isHof: p.isHof, hofId: p.hofId })),
+    count: list.length,
+    tableMode: settings?.tableMode ?? null,
+    tests: testsOf(settings),
+    tables: tableList.map((t) => ({ number: t.number, name: t.name, people: t.people })),
+    // A family = everyone with the same hofId; isHof marks its head. table = assigned table number or null;
+    // checkedIn = already saved as present by a scanner.
+    participants: list.map((p) => ({
+      its: p.itsNumber,
+      name: p.name,
+      isHof: p.isHof,
+      hofId: p.hofId,
+      table: p.tableNumber ?? null,
+      checkedIn: Boolean(p.checkedInAt),
+    })),
   });
 };
 

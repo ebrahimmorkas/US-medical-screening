@@ -46,9 +46,10 @@ a.button.secondary:hover { background: #ecfdf9; }
 
 .tables {
   list-style: none; padding: 0; margin: 0;
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 8px;
 }
-.tables li { display: flex; align-items: center; gap: 8px; }
+.tables li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tables select { flex: 1 1 140px; min-width: 0; }
 .tables input { flex: 1; min-width: 0; }
 .badge {
   display: inline-grid; place-items: center; width: 30px; height: 30px; flex-shrink: 0;
@@ -94,8 +95,62 @@ button.link:disabled { color: var(--muted); text-decoration: none; opacity: 1; }
 .mode-option .muted { font-size: 0.9rem; }
 
 .grow { flex: 1; min-width: 180px; }
-.tests { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; max-width: 520px; }
-.tests li { display: flex; align-items: center; gap: 8px; }
+.tests { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; max-width: 640px; }
+.tests li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tests select { flex: 0 1 170px; }
 .tests input { flex: 1; min-width: 0; }
 .icon-button { background: #fff; color: var(--error); border-color: var(--border); padding: 5px 10px; }
 .icon-button:hover:not(:disabled) { border-color: var(--error); }
+
+/* ---------- sign-in and accounts */
+button.secondary { background: #fff; color: var(--primary); border-color: var(--primary); }
+button.secondary:hover:not(:disabled) { background: #ecfdf9; }
+button.secondary.danger { color: var(--error); border-color: var(--border); }
+button.secondary.danger:hover:not(:disabled) { background: #fef3f2; border-color: var(--error); }
+.small { font-size: 0.85rem; }
+
+.login { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.login-card { width: 100%; max-width: 380px; display: grid; gap: 8px; margin: 0; }
+.login-card h1 { margin-bottom: 0; }
+.login-card label { font-weight: 600; margin-top: 6px; }
+.login-card button[type='submit'] { margin-top: 10px; padding: 10px; }
+.login-card .error, .login-card .notice { margin: 4px 0 0; }
+.notice { background: #fef3c7; color: #92400e; border-radius: 6px; padding: 8px 10px; }
+.password-field { display: flex; gap: 8px; align-items: center; }
+.password-field input { flex: 1; min-width: 0; }
+
+.top-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.top-bar .muted { margin: 0; }
+.user-box { margin: 0; }
+.page-subtitle { margin: 0 0 12px; }
+
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+.tabs button {
+  background: none; color: var(--muted); border: none; border-bottom: 3px solid transparent;
+  border-radius: 0; padding: 8px 14px; font-weight: 600;
+}
+.tabs button.active { color: var(--primary); border-bottom-color: var(--primary); }
+
+.accounts { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 12px; }
+.accounts li { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+.account-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
+.account-head > div:first-child { display: grid; gap: 2px; }
+.account-actions { margin: 0; align-items: flex-start; }
+.password-form { display: grid; gap: 8px; max-width: 360px; margin-top: 12px; }
+.password-form .row { margin: 4px 0 0; }
+.password-form p { margin: 0; }
+
+/* ---------- users module */
+.users-head { align-items: flex-start; margin-top: 0; }
+.users-head p { margin: 0; }
+.card-inset { border: 1px solid var(--border); border-radius: 8px; padding: 14px; margin: 12px 0; background: var(--bg); }
+.user-form { display: grid; gap: 6px; max-width: 420px; margin-top: 12px; }
+.user-form h3 { margin: 0 0 4px; }
+.user-form label { font-weight: 600; margin-top: 6px; }
+.user-form p { margin: 0; }
+.user-form .row { margin: 8px 0 0; }
+.user-form select { width: 100%; }
+.tag.role-superadmin { background: #312e81; color: #fff; }
+.tag.role-admin { background: var(--primary); color: #fff; }
+.tag.role-scanner { background: #dbeafe; color: #1e3a8a; }
+.tag.role-reporter { background: #fef3c7; color: #92400e; }

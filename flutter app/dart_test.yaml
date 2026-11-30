@@ -1,0 +1,2 @@
+# Both test files use the same on-device database file, so they must not run at the same time.
+concurrency: 1

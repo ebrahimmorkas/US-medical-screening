@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../models/participant.dart';
 
-/// The HOF and family members as checkboxes; everyone starts selected.
+/// The HOF and family members as checkboxes. Everyone not saved yet starts selected;
+/// people already saved start unticked (tick them to save again, e.g. to move them to another table).
 class FamilyChecklist extends StatefulWidget {
   const FamilyChecklist({super.key, required this.family, required this.searchedIts, this.onChanged});
 
@@ -14,8 +15,12 @@ class FamilyChecklist extends StatefulWidget {
   State<FamilyChecklist> createState() => _FamilyChecklistState();
 }
 
+/// Who is ticked when a family is shown: everyone not saved yet (and not at a table).
+List<Participant> defaultSelection(Family family) =>
+    family.everyone.where((p) => p.tableNumber == null && !p.checkedIn).toList();
+
 class _FamilyChecklistState extends State<FamilyChecklist> {
-  late final Set<String> _selected = widget.family.everyone.map((p) => p.its).toSet();
+  late final Set<String> _selected = defaultSelection(widget.family).map((p) => p.its).toSet();
 
   List<Participant> get selected => widget.family.everyone.where((p) => _selected.contains(p.its)).toList();
 
@@ -70,6 +75,10 @@ class _FamilyChecklistState extends State<FamilyChecklist> {
                   Text('ITS ${p.its}'),
                   _Tag(p.isHof ? 'HOF' : 'Family member', theme.colorScheme.primary),
                   if (p.its == widget.searchedIts) _Tag('Searched', theme.colorScheme.tertiary),
+                  if (p.tableNumber != null)
+                    _Tag('Table ${p.tableNumber}', theme.colorScheme.error)
+                  else if (p.checkedIn)
+                    _Tag('Already saved', theme.colorScheme.error),
                 ],
               ),
             ),

@@ -113,9 +113,13 @@ export default function FamilyUpload({ step, date, onUploaded }) {
         HOF ID as their HOF. Photo is ignored for now.
       </p>
 
-      <a className="button secondary" href={api.templateUrl} download="hof-family-template.xlsx">
+      <button
+        type="button"
+        className="secondary"
+        onClick={() => api.downloadTemplate().catch((err) => setError(err.message))}
+      >
         ⬇ Download Excel format
-      </a>
+      </button>
 
       <form onSubmit={upload} className="row">
         <input ref={fileRef} type="file" accept=".xlsx" required />

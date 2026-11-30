@@ -1,14 +1,26 @@
-import Screening, { TABLE_MODES } from '../models/screening.model.js';
+import Screening, { TABLE_MODES, TEST_KINDS, guessKind } from '../models/screening.model.js';
 
 // Settings for one screening date (req.screeningDate, set by requireDate).
 
 export const MAX_TESTS = 100;
 
+/** The tests of a settings document, each with its kind (guessed from the name for older tests). */
+export const testsOf = (doc) =>
+  (doc?.tests ?? []).map((t) => ({ _id: String(t._id), name: t.name, kind: t.kind ?? guessKind(t.name) }));
+
 const toJSON = (screeningDate, doc) => ({
   screeningDate,
   tableMode: doc?.tableMode ?? null,
-  tests: doc?.tests ?? [],
+  tests: testsOf(doc),
 });
+
+/** Error message if [kind] can't be used (unknown, or a machine kind another test already has). */
+const kindProblem = (doc, kind, except) => {
+  if (!TEST_KINDS.includes(kind)) return `kind must be one of: ${TEST_KINDS.join(', ')}`;
+  if (kind === 'other') return null;
+  const other = testsOf(doc).find((t) => t.kind === kind && t._id !== String(except?._id));
+  return other ? `"${other.name}" already gets the ${kind.toUpperCase()} machine's readings` : null;
+};
 
 const cleanName = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
@@ -41,7 +53,7 @@ export const setTableMode = async (req, res) => {
   res.json(toJSON(req.screeningDate, doc));
 };
 
-// POST /api/screening/tests?date=YYYY-MM-DD  { name: "Blood Pressure" }
+// POST /api/screening/tests?date=YYYY-MM-DD  { name: "Blood Pressure", kind: "bp" | "rbs" | "other" }
 export const addTest = async (req, res) => {
   const name = cleanName(req.body?.name);
   if (!name) return res.status(400).json({ error: 'Test name is required' });
@@ -52,26 +64,36 @@ export const addTest = async (req, res) => {
     return res.status(409).json({ error: `"${name}" is already added` });
   }
   if (doc.tests.length >= MAX_TESTS) return res.status(400).json({ error: `At most ${MAX_TESTS} tests` });
+  const kind = req.body?.kind ?? guessKind(name);
+  const problem = kindProblem(doc, kind);
+  if (problem) return res.status(400).json({ error: problem });
 
-  doc.tests.push({ name });
+  doc.tests.push({ name, kind });
   await doc.save();
   res.status(201).json(toJSON(req.screeningDate, doc));
 };
 
-// PATCH /api/screening/tests/:testId?date=YYYY-MM-DD  { name: "BP" }
+// PATCH /api/screening/tests/:testId?date=YYYY-MM-DD  { name?: "BP", kind?: "bp" | "rbs" | "other" }
 export const renameTest = async (req, res) => {
-  const name = cleanName(req.body?.name);
-  if (!name) return res.status(400).json({ error: 'Test name is required' });
-  if (name.length > 100) return res.status(400).json({ error: 'Test name must be 100 characters or less' });
-
   const doc = await Screening.findOne({ screeningDate: req.screeningDate });
   const test = doc?.tests.id(req.params.testId);
   if (!test) return res.status(404).json({ error: 'Test not found' });
-  if (doc.tests.some((t) => t !== test && sameName(t.name, name))) {
-    return res.status(409).json({ error: `"${name}" is already added` });
+
+  if (req.body?.name !== undefined) {
+    const name = cleanName(req.body.name);
+    if (!name) return res.status(400).json({ error: 'Test name is required' });
+    if (name.length > 100) return res.status(400).json({ error: 'Test name must be 100 characters or less' });
+    if (doc.tests.some((t) => t !== test && sameName(t.name, name))) {
+      return res.status(409).json({ error: `"${name}" is already added` });
+    }
+    test.name = name;
+  }
+  if (req.body?.kind !== undefined) {
+    const problem = kindProblem(doc, req.body.kind, test);
+    if (problem) return res.status(400).json({ error: problem });
+    test.kind = req.body.kind;
   }
 
-  test.name = name;
   await doc.save();
   res.json(toJSON(req.screeningDate, doc));
 };
