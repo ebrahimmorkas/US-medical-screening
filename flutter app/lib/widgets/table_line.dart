@@ -265,7 +265,7 @@ Future<void> showSimulatorSheet(
               if (!kindsFromTests)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Text('No BP or RBS test is set for today, so both are shown.',
+                  child: Text('No BP, RBS or weight test is set for today, so all are shown.',
                       style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error)),
                 ),
               const SizedBox(height: 12),
@@ -276,7 +276,11 @@ Future<void> showSimulatorSheet(
                     Expanded(
                       child: FilledButton.tonalIcon(
                         onPressed: () => onSimulate(kind, 1),
-                        icon: Icon(kind == ReadingKind.bp ? Icons.favorite_border : Icons.water_drop_outlined),
+                        icon: Icon(switch (kind) {
+                          ReadingKind.bp => Icons.favorite_border,
+                          ReadingKind.weight => Icons.monitor_weight_outlined,
+                          _ => Icons.water_drop_outlined,
+                        }),
                         label: Text('Send ${ReadingKind.label(kind)} reading'),
                       ),
                     ),

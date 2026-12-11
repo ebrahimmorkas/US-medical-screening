@@ -198,7 +198,7 @@ class Desk {
   /// Every table of the day, with who sits there.
   final List<DeskTable> tables;
 
-  /// The day's tests. Those with a machine kind (BP, RBS) get their readings at the table.
+  /// The day's tests. Those with a machine kind (BP, RBS, weight) get their readings at the table.
   final List<TestInfo> tests;
 
   const Desk({this.table, this.pending = 0, this.people = const [], this.tables = const [], this.tests = const []});
@@ -268,7 +268,7 @@ class DeskPerson {
   /// The server has a reading of every machine test for them.
   final bool done;
 
-  /// Kinds of readings the server has for them (bp, rbs).
+  /// Kinds of readings the server has for them (bp, rbs, weight).
   final Set<String> readings;
 
   const DeskPerson({

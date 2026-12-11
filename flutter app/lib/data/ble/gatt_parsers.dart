@@ -1,4 +1,5 @@
-// Decoders for the standard Bluetooth health formats that BP monitors (e.g. Omron) and glucometers send.
+// Decoders for the standard Bluetooth health formats that BP monitors (e.g. Omron), glucometers and weighing
+// scales send.
 // Pure functions, no Bluetooth here, so they can be unit-tested with byte arrays.
 //
 // Blood Pressure service 0x1810, characteristic Blood Pressure Measurement 0x2A35 (indicated):
@@ -11,6 +12,18 @@
 //                   bit3 sensor status, bit4 context follows
 //   sequence number (uint16) - base time (7 bytes) - [time offset: sint16 minutes]
 //   [concentration: SFLOAT, type/sample location: 1 byte] [status: 2 bytes]
+//
+// Weight Scale service 0x181D, characteristic Weight Measurement 0x2A9D (indicated):
+//   flags (1 byte): bit0 units lb/inch (else kg/m), bit1 time stamp, bit2 user id, bit3 BMI + height
+//   weight: uint16, 0.005 kg or 0.01 lb steps (0xFFFF = measurement unsuccessful)
+//   [time stamp: 7 bytes] [user id: 1 byte] [BMI: uint16 0.1, height: uint16 0.001 m or 0.1 inch]
+//
+// Body Composition service 0x181B, characteristic Body Composition Measurement 0x2A9C (indicated), used by
+// scales that have no Weight Scale service:
+//   flags (2 bytes): bit0 units lb (else kg), bit1 time stamp, bit2 user id, bit3 basal metabolism,
+//                    bit4 muscle %, bit5 muscle mass, bit6 fat free mass, bit7 soft lean mass,
+//                    bit8 body water mass, bit9 impedance, bit10 weight, bit11 height
+//   body fat %: uint16 - then each field whose flag is set, in that order (uint16 each; time 7, user id 1)
 
 /// A BP reading as the machine sent it (always in mmHg).
 class BpMeasurement {
@@ -29,6 +42,14 @@ class GlucoseMeasurement {
   final double? mgdl; // null if the record has no value (e.g. a control-solution record without one)
 
   const GlucoseMeasurement({required this.sequence, required this.time, this.mgdl});
+}
+
+/// A weight as the scale sent it (in kg).
+class WeightMeasurement {
+  final double? kg; // null if the scale reports the measurement as unsuccessful
+  final DateTime? time; // the scale's own clock, if it sent one
+
+  const WeightMeasurement({this.kg, this.time});
 }
 
 class GattFormatException implements Exception {
@@ -121,6 +142,47 @@ GlucoseMeasurement parseGlucose(List<int> b) {
     }
   }
   return GlucoseMeasurement(sequence: sequence, time: time, mgdl: mgdl);
+}
+
+const _lbToKg = 0.45359237;
+
+int _uint16(List<int> b, int i) => b[i] | (b[i + 1] << 8);
+
+/// Mass in kg from a uint16 in 0.005 kg (SI) or 0.01 lb (imperial) steps; null for 0xFFFF (unsuccessful).
+double? _mass(int raw, bool imperial) => raw == 0xFFFF ? null : (imperial ? raw * 0.01 * _lbToKg : raw * 0.005);
+
+WeightMeasurement parseWeight(List<int> b) {
+  _need(b, 3, 'Weight');
+  final flags = b[0];
+  final imperial = flags & 0x01 != 0;
+  final kg = _mass(_uint16(b, 1), imperial);
+  DateTime? time;
+  if (flags & 0x02 != 0) {
+    _need(b, 10, 'Weight time');
+    time = _dateTime(b, 3);
+  }
+  return WeightMeasurement(kg: kg, time: time);
+}
+
+/// The weight inside a Body Composition Measurement, or kg null if the packet has none.
+WeightMeasurement parseBodyCompositionWeight(List<int> b) {
+  _need(b, 4, 'Body composition');
+  final flags = _uint16(b, 0);
+  final imperial = flags & 0x0001 != 0;
+  var i = 4; // after flags and body fat %
+  DateTime? time;
+  if (flags & 0x0002 != 0) {
+    _need(b, i + 7, 'Body composition time');
+    time = _dateTime(b, i);
+    i += 7;
+  }
+  if (flags & 0x0004 != 0) i += 1; // user id
+  for (var bit = 3; bit <= 9; bit++) {
+    if (flags & (1 << bit) != 0) i += 2; // basal metabolism ... impedance
+  }
+  if (flags & 0x0400 == 0) return WeightMeasurement(time: time);
+  _need(b, i + 2, 'Body composition weight');
+  return WeightMeasurement(kg: _mass(_uint16(b, i), imperial), time: time);
 }
 
 /// Record Access Control Point (0x2A52) request: "send me the stored records". With [after], only records

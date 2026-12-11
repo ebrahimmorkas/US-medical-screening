@@ -64,6 +64,35 @@ void main() {
     expect(parseGlucose([0x00, 0x02, 0x00, ...dt(2026, 11, 30, 9, 0, 0)]).mgdl, isNull);
   });
 
+  List<int> u16(int v) => [v & 0xFF, v >> 8];
+
+  test('weight scale: kg with time stamp', () {
+    final m = parseWeight([0x02, ...u16(14480), ...dt(2026, 12, 11, 9, 30, 0)]); // 14480 x 0.005 = 72.4 kg
+    expect(m.kg, closeTo(72.4, 1e-9));
+    expect(m.time, DateTime(2026, 12, 11, 9, 30, 0));
+  });
+
+  test('weight scale: lb is converted to kg; BMI and height are skipped', () {
+    final m = parseWeight([0x09, ...u16(16000), 0x00, ...u16(250), ...u16(700)]); // 160.00 lb + BMI + height
+    expect(m.kg, closeTo(72.57, 0.01));
+    expect(m.time, isNull);
+  });
+
+  test('weight scale: unsuccessful measurement gives no weight', () {
+    expect(parseWeight([0x00, 0xFF, 0xFF]).kg, isNull);
+    expect(() => parseWeight([0x00, 0x10]), throwsA(isA<GattFormatException>()));
+  });
+
+  test('body composition: the weight after the other fields', () {
+    // flags: time stamp + user id + impedance + weight; body fat 22.5 %
+    final flags = 0x0002 | 0x0004 | 0x0200 | 0x0400;
+    final m = parseBodyCompositionWeight(
+        [...u16(flags), ...u16(225), ...dt(2026, 12, 11, 9, 31, 0), 0x01, ...u16(5000), ...u16(13000)]);
+    expect(m.kg, closeTo(65.0, 1e-9));
+    expect(m.time, DateTime(2026, 12, 11, 9, 31, 0));
+    expect(parseBodyCompositionWeight([...u16(0), ...u16(225)]).kg, isNull); // no weight in this packet
+  });
+
   test('requests and clock bytes', () {
     expect(racpReportRecords(), [0x01, 0x01]);
     expect(racpReportRecords(after: 299), [0x01, 0x03, 0x01, 0x2C, 0x01]); // >= 300

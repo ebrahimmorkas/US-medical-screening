@@ -16,6 +16,7 @@ const table = 1;
 String its(int i) => (30000000 + i).toString(); // person i -> an 8-digit ITS
 Map<String, num> bp(int i) => {'systolic': 100 + i % 80, 'diastolic': 60 + i % 40, 'pulse': 60 + i % 30};
 Map<String, num> rbs(int i) => {'glucose': 80 + i % 200};
+Map<String, num> weight(int i) => {'weight': 30 + (i % 700) / 10};
 
 void main() {
   late LocalDb db;
@@ -34,6 +35,8 @@ void main() {
   Future<void> tap(int i) async => expect(await db.tapIts(date, table, its(i), 'Person $i'), isNull);
   Future<MachineReading> sendBp(int i) => db.addReading(date, table, ReadingKind.bp, bp(i), source: 'test');
   Future<MachineReading> sendRbs(int i) => db.addReading(date, table, ReadingKind.rbs, rbs(i), source: 'test');
+  Future<MachineReading> sendWeight(int i) =>
+      db.addReading(date, table, ReadingKind.weight, weight(i), source: 'test');
 
   /// person ITS -> their reading values of [kind] (checks nobody has two of the same kind)
   Future<Map<String, Map<String, num>>> tagsOf(String kind) async {
@@ -100,13 +103,14 @@ void main() {
     }
   }, timeout: const Timeout(Duration(minutes: 5)));
 
-  test('BP and RBS at the same table, arriving in any mixed order -> both tagged to the same person', () async {
-    // 300 people; taps, BP readings and RBS readings interleaved randomly (each stream keeps its own order)
+  test('BP, RBS and weight at the same table, arriving in any mixed order -> all tagged to the same person',
+      () async {
+    // 300 people; taps, BP, RBS and weight readings interleaved randomly (each stream keeps its own order)
     final rnd = Random(7);
-    var t = 0, b = 0, s = 0;
+    var t = 0, b = 0, s = 0, w = 0;
     const n = 300;
-    while (t < n || b < n || s < n) {
-      final options = [if (t < n) 0, if (b < n) 1, if (s < n) 2];
+    while (t < n || b < n || s < n || w < n) {
+      final options = [if (t < n) 0, if (b < n) 1, if (s < n) 2, if (w < n) 3];
       switch (options[rnd.nextInt(options.length)]) {
         case 0:
           await tap(++t);
@@ -114,6 +118,8 @@ void main() {
           await sendBp(++b);
         case 2:
           await sendRbs(++s);
+        case 3:
+          await sendWeight(++w);
       }
     }
     // The quick path used for each tap/reading gives exactly what the rule says
@@ -121,9 +127,11 @@ void main() {
     expect(stored, pairReadings(await db.line(date, table), await db.readings(date, table)));
     final bps = await tagsOf(ReadingKind.bp);
     final sugars = await tagsOf(ReadingKind.rbs);
+    final weights = await tagsOf(ReadingKind.weight);
     for (var i = 1; i <= n; i++) {
       expect(bps[its(i)], bp(i), reason: 'BP of person $i');
       expect(sugars[its(i)], rbs(i), reason: 'RBS of person $i');
+      expect(weights[its(i)], weight(i), reason: 'Weight of person $i');
     }
   }, timeout: const Timeout(Duration(minutes: 5)));
 

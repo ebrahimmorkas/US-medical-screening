@@ -78,13 +78,13 @@ class _ReporterScreenState extends State<ReporterScreen> {
     super.dispose();
   }
 
-  /// The machine kinds of today's tests; both if the admin set none (with a note on the screen).
+  /// The machine kinds of today's tests; all of them if the admin set none (with a note on the screen).
   List<String> get _kinds {
     final k = _desk?.machineKinds ?? const [];
     return k.isEmpty ? ReadingKind.all : k;
   }
 
-  // Bluetooth BP monitors / glucometers (Android app only). Started once my table is known, so every reading
+  // Bluetooth BP monitors / glucometers / weighing scales (Android app only). Started once my table is known, so every reading
   // has a table to be tagged at.
   BluetoothMachines? _machines;
   StreamSubscription<MachineEvent>? _machineSub;

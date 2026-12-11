@@ -53,7 +53,7 @@ app.use('/api/screening', screeningRoutes);
 app.use('/api/scans', scanRoutes);
 app.use('/api/users', userRoutes); // the Users module (super admin only)
 app.use('/api/desk', deskRoutes); // the reporter's table
-app.use('/api/readings', readingRoutes); // BP / RBS machine readings tagged to people
+app.use('/api/readings', readingRoutes); // BP / RBS / weight machine readings tagged to people
 
 app.use(notFound);
 app.use(errorHandler);

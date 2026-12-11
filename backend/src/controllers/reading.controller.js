@@ -23,17 +23,21 @@ const invalidReason = (r) => {
     if (s == null || s < 40 || s > 300) return 'systolic must be 40-300 mmHg';
     if (d == null || d < 20 || d > 200) return 'diastolic must be 20-200 mmHg';
     if (p != null && (p < 20 || p > 250)) return 'pulse must be 20-250 bpm';
-  } else {
+  } else if (r.kind === 'rbs') {
     const g = num(v.glucose);
     if (g == null || g < 10 || g > 1000) return 'glucose must be 10-1000 mg/dL';
+  } else {
+    const w = num(v.weight);
+    if (w == null || w < 1 || w > 350) return 'weight must be 1-350 kg';
   }
   return null;
 };
 
-const valuesOf = (r) =>
-  r.kind === 'bp'
-    ? { systolic: r.values.systolic, diastolic: r.values.diastolic, pulse: num(r.values.pulse) }
-    : { glucose: r.values.glucose };
+const valuesOf = (r) => {
+  if (r.kind === 'bp') return { systolic: r.values.systolic, diastolic: r.values.diastolic, pulse: num(r.values.pulse) };
+  if (r.kind === 'rbs') return { glucose: r.values.glucose };
+  return { weight: Math.round(r.values.weight * 10) / 10 }; // kg, 1 decimal
+};
 
 // POST /api/readings  { readings: [{ readingId, screeningDate, tableNumber, kind, values, takenAt, its, discarded, version, deviceId, source }] }
 // Stores each reading (or its newer version). Results per reading:

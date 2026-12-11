@@ -15,11 +15,13 @@ const toJSON = (screeningDate, doc) => ({
 });
 
 /** Error message if [kind] can't be used (unknown, or a machine kind another test already has). */
+const MACHINE_NAMES = { bp: 'BP machine', rbs: 'RBS glucometer', weight: 'weighing scale' };
+
 const kindProblem = (doc, kind, except) => {
   if (!TEST_KINDS.includes(kind)) return `kind must be one of: ${TEST_KINDS.join(', ')}`;
   if (kind === 'other') return null;
   const other = testsOf(doc).find((t) => t.kind === kind && t._id !== String(except?._id));
-  return other ? `"${other.name}" already gets the ${kind.toUpperCase()} machine's readings` : null;
+  return other ? `"${other.name}" already gets the ${MACHINE_NAMES[kind]}'s readings` : null;
 };
 
 const cleanName = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
@@ -53,7 +55,7 @@ export const setTableMode = async (req, res) => {
   res.json(toJSON(req.screeningDate, doc));
 };
 
-// POST /api/screening/tests?date=YYYY-MM-DD  { name: "Blood Pressure", kind: "bp" | "rbs" | "other" }
+// POST /api/screening/tests?date=YYYY-MM-DD  { name: "Blood Pressure", kind: "bp" | "rbs" | "weight" | "other" }
 export const addTest = async (req, res) => {
   const name = cleanName(req.body?.name);
   if (!name) return res.status(400).json({ error: 'Test name is required' });
@@ -73,7 +75,7 @@ export const addTest = async (req, res) => {
   res.status(201).json(toJSON(req.screeningDate, doc));
 };
 
-// PATCH /api/screening/tests/:testId?date=YYYY-MM-DD  { name?: "BP", kind?: "bp" | "rbs" | "other" }
+// PATCH /api/screening/tests/:testId?date=YYYY-MM-DD  { name?: "BP", kind?: "bp" | "rbs" | "weight" | "other" }
 export const renameTest = async (req, res) => {
   const doc = await Screening.findOne({ screeningDate: req.screeningDate });
   const test = doc?.tests.id(req.params.testId);

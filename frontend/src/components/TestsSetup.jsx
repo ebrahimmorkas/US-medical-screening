@@ -5,6 +5,7 @@ import { api } from '../api/client.js';
 const KINDS = [
   { value: 'bp', label: 'BP machine' },
   { value: 'rbs', label: 'RBS glucometer' },
+  { value: 'weight', label: 'Weighing scale' },
   { value: 'other', label: 'No machine' },
 ];
 
@@ -49,7 +50,7 @@ export default function TestsSetup({ step, date, tests, onChange }) {
     <section className="card">
       <h2>Step {step} · Tests</h2>
       <p className="muted">
-        Add every test done at this screening (e.g. Blood Pressure, Blood Sugar, BMI). For each test, choose the
+        Add every test done at this screening (e.g. Blood Pressure, Blood Sugar, Weight). For each test, choose the
         machine whose readings reach the reporter's phone: readings are tagged to people in the order they are
         searched.
       </p>

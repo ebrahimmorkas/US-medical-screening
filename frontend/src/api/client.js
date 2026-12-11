@@ -118,7 +118,7 @@ export const api = {
   // Mode + tests for a date
   getScreening: (date) => request(`/screening${q({ date })}`),
   setTableMode: (date, tableMode) => request(`/screening/mode${q({ date })}`, json('PUT', { tableMode })),
-  // kind: 'bp' | 'rbs' | 'other' - which machine gives the reading; left out = guessed from the name
+  // kind: 'bp' | 'rbs' | 'weight' | 'other' - which machine gives the reading; left out = guessed from the name
   addTest: (date, name, kind) => request(`/screening/tests${q({ date })}`, json('POST', kind ? { name, kind } : { name })),
   setTestKind: (date, id, kind) => request(`/screening/tests/${id}${q({ date })}`, json('PATCH', { kind })),
   renameTest: (date, id, name) => request(`/screening/tests/${id}${q({ date })}`, json('PATCH', { name })),

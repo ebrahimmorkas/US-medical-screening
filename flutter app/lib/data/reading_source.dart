@@ -5,7 +5,7 @@ import '../models/reading.dart';
 
 /// One reading as a machine sends it: what kind, the values, and which machine.
 class MachineEvent {
-  final String kind; // ReadingKind.bp / ReadingKind.rbs
+  final String kind; // ReadingKind.bp / rbs / weight
   final Map<String, num> values;
   final String source; // e.g. 'simulator', later the Bluetooth device name
 
@@ -14,9 +14,8 @@ class MachineEvent {
 
 /// Where readings come from. The reporter screen listens to [events] and tags every reading.
 ///
-/// Today there is only [SimulatedMachines]. A Bluetooth source plugs in here later: a BP monitor
-/// (Bluetooth "Blood Pressure" service 0x1810, measurement 0x2A35) and a glucometer ("Glucose"
-/// service 0x1808, measurement 0x2A18) - it only has to turn their measurements into [MachineEvent]s.
+/// [SimulatedMachines] for testing, and [BluetoothMachines] (lib/data/ble/) for the real BP monitor,
+/// glucometer and weighing scale: each only has to turn measurements into [MachineEvent]s.
 abstract class ReadingSource {
   Stream<MachineEvent> get events;
   String get label;
@@ -53,6 +52,7 @@ class SimulatedMachines implements ReadingSource {
       final systolic = between(100, 165);
       return {'systolic': systolic, 'diastolic': between(60, min(105, systolic - 25)), 'pulse': between(58, 105)};
     }
+    if (kind == ReadingKind.weight) return {'weight': between(250, 1100) / 10}; // 25.0 - 110.0 kg
     return {'glucose': between(75, 240)};
   }
 

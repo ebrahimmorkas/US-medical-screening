@@ -4,16 +4,26 @@ import 'dart:convert';
 class ReadingKind {
   static const bp = 'bp'; // BP monitor: systolic / diastolic / pulse
   static const rbs = 'rbs'; // glucometer: random blood sugar in mg/dL
-  static const all = [bp, rbs];
+  static const weight = 'weight'; // weighing scale: weight in kg (1 decimal)
+  static const all = [bp, rbs, weight];
 
-  static String label(String kind) => switch (kind) { bp => 'BP', rbs => 'RBS', _ => kind.toUpperCase() };
+  static String label(String kind) =>
+      switch (kind) { bp => 'BP', rbs => 'RBS', weight => 'Weight', _ => kind.toUpperCase() };
+
+  /// "128/84 · pulse 72", "112 mg/dL" or "72.4 kg"
+  static String display(String kind, Map<String, num> values) => switch (kind) {
+        bp => '${values['systolic']}/${values['diastolic']}${values['pulse'] == null ? '' : ' · pulse ${values['pulse']}'}',
+        rbs => '${values['glucose']} mg/dL',
+        weight => '${values['weight']?.toStringAsFixed(1)} kg',
+        _ => values.toString(),
+      };
 }
 
 /// A test of the screening day, e.g. "Blood Pressure" (kind bp).
 class TestInfo {
   final String id;
   final String name;
-  final String kind; // bp / rbs / other
+  final String kind; // bp / rbs / weight / other
 
   const TestInfo({required this.id, required this.name, required this.kind});
 
@@ -32,7 +42,7 @@ class MachineReading {
   final String date;
   final int tableNumber;
   final String kind; // ReadingKind
-  final Map<String, num> values; // bp: systolic, diastolic, pulse; rbs: glucose
+  final Map<String, num> values; // bp: systolic, diastolic, pulse; rbs: glucose; weight: weight (kg)
   final DateTime takenAt; // when the phone received it
   final int seq; // arrival order on this phone
   final String source; // 'simulator' or the machine's name
@@ -58,10 +68,8 @@ class MachineReading {
     this.syncError,
   });
 
-  /// "128/84 · pulse 72" or "112 mg/dL"
-  String get display => kind == ReadingKind.bp
-      ? '${values['systolic']}/${values['diastolic']}${values['pulse'] == null ? '' : ' · pulse ${values['pulse']}'}'
-      : '${values['glucose']} mg/dL';
+  /// "128/84 · pulse 72", "112 mg/dL" or "72.4 kg"
+  String get display => ReadingKind.display(kind, values);
 
   factory MachineReading.fromRow(Map<String, Object?> r) => MachineReading(
         id: r['id'] as String,

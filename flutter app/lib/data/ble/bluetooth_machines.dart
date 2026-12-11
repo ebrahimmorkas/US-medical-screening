@@ -10,12 +10,17 @@ import '../../models/reading.dart';
 import '../reading_source.dart';
 import 'gatt_parsers.dart';
 
-// Standard Bluetooth health services (Omron BP monitors use the Blood Pressure one)
+// Standard Bluetooth health services (Omron BP monitors use the Blood Pressure one, scales Weight Scale)
 final _bpService = Uuid.parse('1810');
 final _bpMeasurement = Uuid.parse('2A35');
 final _glucoseService = Uuid.parse('1808');
 final _glucoseMeasurement = Uuid.parse('2A18');
 final _racp = Uuid.parse('2A52'); // glucose: "send stored records"
+final _weightService = Uuid.parse('181D');
+final _weightMeasurement = Uuid.parse('2A9D');
+final _bodyService = Uuid.parse('181B');
+final _bodyMeasurement = Uuid.parse('2A9C');
+final _healthServices = [_bpService, _glucoseService, _weightService, _bodyService];
 final _timeService = Uuid.parse('1805');
 final _currentTime = Uuid.parse('2A2B');
 
@@ -28,7 +33,7 @@ class Machine {
   final String id; // Bluetooth address
   final String name;
   MachineState state = MachineState.waiting;
-  Set<String> kinds = {}; // what it measures, once connected: bp / rbs
+  Set<String> kinds = {}; // what it measures, once connected: bp / rbs / weight
   String? lastReading; // e.g. "BP 128/84 · 10:15"
   String? problem; // last error or warning to show
   int ignoredOld = 0; // readings from the machine's memory of another day
@@ -42,12 +47,13 @@ class Machine {
 class FoundDevice {
   final String id;
   final String name;
-  final bool health; // advertises the BP or glucose service
+  final bool health; // advertises the BP, glucose, weight or body composition service
   final int rssi;
   const FoundDevice(this.id, this.name, this.health, this.rssi);
 }
 
-/// Receives readings from Bluetooth BP monitors and glucometers and turns them into [MachineEvent]s.
+/// Receives readings from Bluetooth BP monitors, glucometers and weighing scales and turns them into
+/// [MachineEvent]s.
 ///
 /// - Machines are added once (scan, tap) and remembered; they are reconnected automatically whenever they are
 ///   in range. Omron monitors connect after each measurement, send it, and disconnect again - that is normal.
@@ -113,12 +119,12 @@ class BluetoothMachines extends ChangeNotifier implements ReadingSource {
     return r.values.every((s) => s.isGranted || s.isLimited);
   }
 
-  /// Nearby Bluetooth devices with a name; BP monitors and glucometers first.
+  /// Nearby Bluetooth devices with a name; BP monitors, glucometers and scales first.
   Stream<List<FoundDevice>> scan() {
     final found = <String, FoundDevice>{};
     return _ble.scanForDevices(withServices: const [], requireLocationServicesEnabled: false).where((d) {
       if (d.name.isEmpty) return false;
-      final health = d.serviceUuids.any((u) => _same(u, _bpService) || _same(u, _glucoseService));
+      final health = d.serviceUuids.any((u) => _healthServices.any((s) => _same(u, s)));
       found[d.id] = FoundDevice(d.id, d.name, health, d.rssi);
       return true;
     }).map((_) {
@@ -194,7 +200,7 @@ class BluetoothMachines extends ChangeNotifier implements ReadingSource {
     _connections.remove(id)?.cancel(); // cancelling the connection stream disconnects
   }
 
-  /// After connecting: set the clock, then listen for BP / glucose measurements.
+  /// After connecting: set the clock, then listen for BP / glucose / weight measurements.
   Future<void> _setUp(Machine m) async {
     try {
       final services = await _ble.getDiscoveredServices(m.id);
@@ -234,7 +240,20 @@ class BluetoothMachines extends ChangeNotifier implements ReadingSource {
           await racp.write(racpReportRecords(after: last));
         }
       }
-      if (m.kinds.isEmpty) m.problem = 'This device has no BP or glucose service - is it the right machine?';
+      // Scales: the Weight Scale service, else the weight inside Body Composition (never both: one weighing
+      // would then be two readings)
+      final weight = find(_weightService, _weightMeasurement);
+      final body = weight == null ? find(_bodyService, _bodyMeasurement) : null;
+      if (weight != null || body != null) {
+        m.kinds.add(ReadingKind.weight);
+        subs.add((weight ?? body)!.subscribe().listen(
+              (b) => _onWeight(m, b, body: weight == null),
+              onError: (Object e) => _problem(m, e),
+            ));
+      }
+      if (m.kinds.isEmpty) {
+        m.problem = 'This device has no BP, glucose or weight service - is it the right machine?';
+      }
       _changed();
     } catch (e) {
       _problem(m, e);
@@ -271,6 +290,16 @@ class BluetoothMachines extends ChangeNotifier implements ReadingSource {
     }
   }
 
+  void _onWeight(Machine m, List<int> bytes, {required bool body}) {
+    try {
+      final r = body ? parseBodyCompositionWeight(bytes) : parseWeight(bytes);
+      if (r.kg == null) return; // unsuccessful measurement, or a body composition packet without the weight
+      _emit(m, ReadingKind.weight, r.time, {'weight': (r.kg! * 10).round() / 10});
+    } on GattFormatException catch (e) {
+      _problem(m, e);
+    }
+  }
+
   /// Passes a reading on, unless it was already used or is from another day.
   void _emit(Machine m, String kind, DateTime? takenAt, Map<String, num> values, {String? key}) {
     final id = '${m.id}|$kind|${key ?? takenAt?.toIso8601String() ?? DateTime.now().toIso8601String()}|$values';
@@ -286,9 +315,7 @@ class BluetoothMachines extends ChangeNotifier implements ReadingSource {
     }
     final t = takenAt ?? now;
     final hhmm = '${t.hour}:${t.minute.toString().padLeft(2, '0')}';
-    m.lastReading = kind == ReadingKind.bp
-        ? 'BP ${values['systolic']}/${values['diastolic']} · $hhmm'
-        : 'RBS ${values['glucose']} mg/dL · $hhmm';
+    m.lastReading = '${ReadingKind.label(kind)} ${ReadingKind.display(kind, values)} · $hhmm';
     _changed();
     _events.add(MachineEvent(kind, values, m.name));
   }

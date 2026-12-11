@@ -26,7 +26,7 @@ const deskFor = async (screeningDate, user) => {
         .sort({ tableAssignedAt: -1 })
         .lean()
     : [];
-  // A person is done when every machine test of the day (BP, RBS) has a reading tagged to them
+  // A person is done when every machine test of the day (BP, RBS, weight) has a reading tagged to them
   const tests = testsOf(settings);
   const machineKinds = tests.map((t) => t.kind).filter((k) => k !== 'other');
   const have = await readingKindsByIts(screeningDate, people.map((p) => p.itsNumber));

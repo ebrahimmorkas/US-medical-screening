@@ -5,12 +5,19 @@ export const TABLE_MODES = {
   NOT_ASSIGNED: 'not_assigned', // Tables will not be assigned
 };
 
-// Which machine gives a test's reading: 'bp' (BP monitor), 'rbs' (glucometer), 'other' (no machine yet)
-export const TEST_KINDS = ['bp', 'rbs', 'other'];
+// Which machine gives a test's reading: 'bp' (BP monitor), 'rbs' (glucometer), 'weight' (weighing scale),
+// 'other' (no machine yet)
+export const TEST_KINDS = ['bp', 'rbs', 'weight', 'other'];
 
 /** For tests saved before `kind` existed: guess from the name. */
 export const guessKind = (name) =>
-  /\b(bp|blood\s*pressure)\b/i.test(name) ? 'bp' : /\b(rbs|sugar|glucose|diabet\w*)\b/i.test(name) ? 'rbs' : 'other';
+  /\b(bp|blood\s*pressure)\b/i.test(name)
+    ? 'bp'
+    : /\b(rbs|sugar|glucose|diabet\w*)\b/i.test(name)
+      ? 'rbs'
+      : /\b(weight|wt|weigh\w*)\b/i.test(name)
+        ? 'weight'
+        : 'other';
 
 const testSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 100 },

@@ -96,8 +96,9 @@ class _MachinesScreenState extends State<MachinesScreen> {
               Text('Add a machine', style: theme.textTheme.titleMedium),
               const SizedBox(height: 4),
               const Text('Omron: hold the Bluetooth button on the monitor until "P" blinks (pairing mode), then '
-                  'find it here and tap Add. Android may ask to pair - tap Pair. Glucometer: switch on its '
-                  'Bluetooth / pairing mode the same way.'),
+                  'find it here and tap Add. Android may ask to pair - tap Pair. Glucometer and weighing '
+                  'scale: switch on their Bluetooth / pairing mode the same way (a scale usually wakes up and '
+                  'sends when someone steps on it).'),
               const SizedBox(height: 12),
               FilledButton.icon(
                 onPressed: scanning ? () => setState(_stopScan) : _startScan,
@@ -116,7 +117,7 @@ class _MachinesScreenState extends State<MachinesScreen> {
                   child: ListTile(
                     leading: Icon(d.health ? Icons.monitor_heart_outlined : Icons.bluetooth),
                     title: Text(d.name),
-                    subtitle: Text(d.health ? 'BP monitor / glucometer' : 'Other Bluetooth device · ${d.id}'),
+                    subtitle: Text(d.health ? 'BP monitor / glucometer / weighing scale' : 'Other Bluetooth device · ${d.id}'),
                     trailing: added.contains(d.id)
                         ? const Text('Added')
                         : FilledButton.tonal(onPressed: () => machines.add(d), child: const Text('Add')),

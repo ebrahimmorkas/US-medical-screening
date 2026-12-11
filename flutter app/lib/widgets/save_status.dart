@@ -112,7 +112,7 @@ class _SaveStatusSheetState extends State<_SaveStatusSheet> {
             if (q.readingsPending > 0 || q.readingsFailed > 0) ...[
               const SizedBox(height: 8),
               Text([
-                if (q.readingsPending > 0) '${q.readingsPending} BP/RBS ${q.readingsPending == 1 ? 'reading' : 'readings'} waiting to be sent',
+                if (q.readingsPending > 0) '${q.readingsPending} machine ${q.readingsPending == 1 ? 'reading' : 'readings'} waiting to be sent',
                 if (q.readingsFailed > 0) '${q.readingsFailed} refused by the server',
               ].join(' · ')),
             ],
