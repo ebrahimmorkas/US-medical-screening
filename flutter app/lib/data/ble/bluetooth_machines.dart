@@ -68,6 +68,7 @@ class BluetoothMachines extends ChangeNotifier implements ReadingSource {
   static const _machinesKey = 'ble_machines';
   static const _seenKey = 'ble_seen_readings';
   static const _maxSeen = 2000;
+  static const _connectTimeout = Duration(seconds: 20);
 
   final SharedPreferences _prefs;
   final _ble = FlutterReactiveBle();
@@ -152,22 +153,28 @@ class BluetoothMachines extends ChangeNotifier implements ReadingSource {
     _retry.remove(m.id)?.cancel();
     m.state = MachineState.connecting;
     _changed();
-    // No timeout: Android then waits for the machine to come in range (Omron connects only to send a reading)
-    _connections[m.id] = _ble.connectToDevice(id: m.id).listen(
+    // A direct connection attempt with a timeout, retried by _reconnectLater until the machine is in range
+    // (Omron connects only to send a reading). Without a timeout the library uses Android's background
+    // auto-connect, which is slow and never connects to a device whose address changes (e.g. a phone
+    // acting as a machine for testing).
+    var connected = false;
+    _connections[m.id] = _ble.connectToDevice(id: m.id, connectionTimeout: _connectTimeout).listen(
       (u) {
         switch (u.connectionState) {
           case DeviceConnectionState.connected:
+            connected = true;
             m.state = MachineState.connected;
             m.problem = null;
             _changed();
             _setUp(m);
           case DeviceConnectionState.disconnected:
-            _reconnectLater(m, u.failure?.message);
+            // An attempt that times out only means the machine is not in range: no problem to show
+            _reconnectLater(m, connected ? u.failure?.message : null);
           default:
             break;
         }
       },
-      onError: (Object e) => _reconnectLater(m, '$e'),
+      onError: (Object e) => _reconnectLater(m, connected ? '$e' : null),
     );
   }
 
