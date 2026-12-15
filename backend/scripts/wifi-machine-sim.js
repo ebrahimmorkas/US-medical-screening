@@ -2,7 +2,7 @@
 // BP monitor / glucometer / weighing scale on Wi-Fi would. For testing without a machine.
 //
 //   npm run wifi-sim -- <machine key> [count] [server]
-//   npm run wifi-sim -- wm_abc123... 5 https://us-medical-screening.onrender.com
+//   npm run wifi-sim -- wm_abc123... 5 https://us-medical-screening-fy2l.onrender.com
 //
 // The server defaults to http://localhost:$PORT (backend/.env). Get a key on the website:
 // Setup page -> Wi-Fi machines -> Add machine.
