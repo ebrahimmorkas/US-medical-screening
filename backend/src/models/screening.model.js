@@ -9,6 +9,11 @@ export const TABLE_MODES = {
 // 'other' (no machine yet)
 export const TEST_KINDS = ['bp', 'rbs', 'weight', 'other'];
 
+// How a machine test's readings reach the server:
+//   bluetooth - the machine sends them to the reporter's phone, which tags each to the person in its line
+//   wifi      - the machine sends them straight to the server (POST /api/machine/readings); not tagged to a person yet
+export const CONNECTIONS = ['bluetooth', 'wifi'];
+
 /** For tests saved before `kind` existed: guess from the name. */
 export const guessKind = (name) =>
   /\b(bp|blood\s*pressure)\b/i.test(name)
@@ -22,6 +27,7 @@ export const guessKind = (name) =>
 const testSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 100 },
   kind: { type: String, enum: TEST_KINDS, default: null },
+  connection: { type: String, enum: CONNECTIONS, default: 'bluetooth' },
 });
 
 // Settings for one screening date: the mode and the list of tests.

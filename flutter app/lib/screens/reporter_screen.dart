@@ -78,10 +78,12 @@ class _ReporterScreenState extends State<ReporterScreen> {
     super.dispose();
   }
 
-  /// The machine kinds of today's tests; all of them if the admin set none (with a note on the screen).
+  /// The machine kinds this phone tags today (Bluetooth tests); all of them if the admin set no machine test
+  /// (with a note on the screen). Tests set to Wi-Fi are left out: those machines send straight to the server.
   List<String> get _kinds {
-    final k = _desk?.machineKinds ?? const [];
-    return k.isEmpty ? ReadingKind.all : k;
+    final desk = _desk;
+    if (desk == null || !desk.hasMachineTests) return ReadingKind.all;
+    return desk.machineKinds;
   }
 
   // Bluetooth BP monitors / glucometers / weighing scales (Android app only). Started once my table is known, so every reading
@@ -139,7 +141,8 @@ class _ReporterScreenState extends State<ReporterScreen> {
   void _openSimulator() => showSimulatorSheet(
         context,
         kinds: _kinds,
-        kindsFromTests: (_desk?.machineKinds ?? const []).isNotEmpty,
+        kindsFromTests: _desk?.hasMachineTests ?? false,
+        wifiKinds: _desk?.wifiKinds ?? const [],
         onSimulate: (kind, count) => count == 1 ? _simulator.send(kind) : _simulator.burst(kind, count),
       );
 
@@ -147,6 +150,17 @@ class _ReporterScreenState extends State<ReporterScreen> {
   Future<void> _onReading(MachineEvent e) async {
     final table = _desk?.table;
     if (table == null) return;
+    // Today this test's machine sends over Wi-Fi, straight to the server: a Bluetooth reading of it is not used
+    if (_desk?.wifiKinds.contains(e.kind) ?? false) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text('${ReadingKind.label(e.kind)} reading from ${e.source} not used: '
+              '${ReadingKind.label(e.kind)} is set to Wi-Fi today'),
+        ));
+      return;
+    }
     final r = await repo.addReading(widget.date, table.number, e);
     await _loadWork();
     if (!mounted) return;
@@ -394,6 +408,7 @@ class _ReporterScreenState extends State<ReporterScreen> {
             table: table,
             header: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _TableCard(
+                wifiKinds: desk.wifiKinds,
                 table: table,
                 pending: pending,
                 done: everyone.length - pending,
@@ -481,8 +496,10 @@ class _TableCard extends StatelessWidget {
     required this.unsent,
     required this.stale,
     required this.loading,
+    this.wifiKinds = const [],
   });
 
+  final List<String> wifiKinds;
   final DeskTable table;
   final int pending;
   final int done;
@@ -512,6 +529,20 @@ class _TableCard extends StatelessWidget {
               Text('$pending pending',
                   style: theme.textTheme.headlineMedium?.copyWith(color: fg, fontWeight: FontWeight.bold)),
               Text('Pending = at least one test not done yet · ${notes.join(' · ')}', style: TextStyle(color: fg)),
+              if (wifiKinds.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Row(children: [
+                  Icon(Icons.wifi, size: 16, color: fg),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      '${wifiKinds.map(ReadingKind.label).join(', ')} over Wi-Fi: straight to the server, '
+                      'not tagged here',
+                      style: theme.textTheme.bodySmall?.copyWith(color: fg),
+                    ),
+                  ),
+                ]),
+              ],
             ]),
           ),
           if (loading) const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2)),

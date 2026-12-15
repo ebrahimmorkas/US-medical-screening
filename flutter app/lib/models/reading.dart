@@ -19,21 +19,32 @@ class ReadingKind {
       };
 }
 
+/// How a machine test's readings reach the server (set per test by the admin).
+class Connection {
+  static const bluetooth = 'bluetooth'; // machine -> this phone (tagged to the line) -> server
+  static const wifi = 'wifi'; // machine -> server directly; the phone has nothing to do
+}
+
 /// A test of the screening day, e.g. "Blood Pressure" (kind bp).
 class TestInfo {
   final String id;
   final String name;
   final String kind; // bp / rbs / weight / other
+  final String connection; // Connection.bluetooth / wifi (bluetooth for 'other' and older servers)
 
-  const TestInfo({required this.id, required this.name, required this.kind});
+  const TestInfo({required this.id, required this.name, required this.kind, this.connection = Connection.bluetooth});
 
   factory TestInfo.fromJson(Map<String, dynamic> j) => TestInfo(
         id: (j['_id'] ?? j['id'] ?? '').toString(),
         name: (j['name'] as String?) ?? '',
         kind: (j['kind'] as String?) ?? 'other',
+        connection: (j['connection'] as String?) ?? Connection.bluetooth,
       );
 
   bool get fromMachine => ReadingKind.all.contains(kind);
+
+  /// The machine sends to the server over Wi-Fi, not to the reporter's phone.
+  bool get viaWifi => fromMachine && connection == Connection.wifi;
 }
 
 /// One reading received from a machine at the table.

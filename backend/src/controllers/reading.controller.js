@@ -1,11 +1,37 @@
 import Reading, { READING_KINDS } from '../models/reading.model.js';
 import Participant from '../models/participant.model.js';
+import '../models/wifiMachine.model.js'; // for populate('machine')
 import { isValidDate } from '../middleware/date.middleware.js';
 import { ITS_REGEX } from '../utils/excel.js';
 
 const MAX_READINGS = 200; // per request
 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/** Error message if a reading's values are missing or out of range, or null if they are fine. */
+export const valuesProblem = (kind, values) => {
+  const v = values ?? {};
+  if (kind === 'bp') {
+    const [s, d, p] = [num(v.systolic), num(v.diastolic), num(v.pulse)];
+    if (s == null || s < 40 || s > 300) return 'systolic must be 40-300 mmHg';
+    if (d == null || d < 20 || d > 200) return 'diastolic must be 20-200 mmHg';
+    if (p != null && (p < 20 || p > 250)) return 'pulse must be 20-250 bpm';
+  } else if (kind === 'rbs') {
+    const g = num(v.glucose);
+    if (g == null || g < 10 || g > 1000) return 'glucose must be 10-1000 mg/dL';
+  } else {
+    const w = num(v.weight);
+    if (w == null || w < 1 || w > 350) return 'weight must be 1-350 kg';
+  }
+  return null;
+};
+
+/** The values stored for a reading (call after valuesProblem). */
+export const cleanValues = (kind, v) => {
+  if (kind === 'bp') return { systolic: v.systolic, diastolic: v.diastolic, pulse: num(v.pulse) };
+  if (kind === 'rbs') return { glucose: v.glucose };
+  return { weight: Math.round(v.weight * 10) / 10 }; // kg, 1 decimal
+};
 
 /** Error message, or null if the reading is well formed. */
 const invalidReason = (r) => {
@@ -17,26 +43,8 @@ const invalidReason = (r) => {
   if (!Number.isInteger(r.version) || r.version < 1) return 'version must be a whole number from 1';
   if (Number.isNaN(new Date(r.takenAt).getTime())) return 'takenAt must be a date';
   if (r.its != null && !ITS_REGEX.test(String(r.its))) return 'its must be 8 digits or null';
-  const v = r.values ?? {};
-  if (r.kind === 'bp') {
-    const [s, d, p] = [num(v.systolic), num(v.diastolic), num(v.pulse)];
-    if (s == null || s < 40 || s > 300) return 'systolic must be 40-300 mmHg';
-    if (d == null || d < 20 || d > 200) return 'diastolic must be 20-200 mmHg';
-    if (p != null && (p < 20 || p > 250)) return 'pulse must be 20-250 bpm';
-  } else if (r.kind === 'rbs') {
-    const g = num(v.glucose);
-    if (g == null || g < 10 || g > 1000) return 'glucose must be 10-1000 mg/dL';
-  } else {
-    const w = num(v.weight);
-    if (w == null || w < 1 || w > 350) return 'weight must be 1-350 kg';
-  }
-  return null;
-};
-
-const valuesOf = (r) => {
-  if (r.kind === 'bp') return { systolic: r.values.systolic, diastolic: r.values.diastolic, pulse: num(r.values.pulse) };
-  if (r.kind === 'rbs') return { glucose: r.values.glucose };
-  return { weight: Math.round(r.values.weight * 10) / 10 }; // kg, 1 decimal
+  if (r.readingId.startsWith('wifi:')) return 'readingId must not start with "wifi:"';
+  return valuesProblem(r.kind, r.values);
 };
 
 // POST /api/readings  { readings: [{ readingId, screeningDate, tableNumber, kind, values, takenAt, its, discarded, version, deviceId, source }] }
@@ -61,7 +69,7 @@ export const saveReadings = async (req, res) => {
       screeningDate: r.screeningDate,
       tableNumber: r.tableNumber,
       kind: r.kind,
-      values: valuesOf(r),
+      values: cleanValues(r.kind, r.values),
       takenAt: new Date(r.takenAt),
       its,
       discarded: Boolean(r.discarded),
@@ -71,9 +79,10 @@ export const saveReadings = async (req, res) => {
       reporter: req.user?._id ?? null,
     };
     try {
-      // Only a newer version replaces what is stored (versions can arrive out of order after a lost reply)
+      // Only a newer version replaces what is stored (versions can arrive out of order after a lost reply).
+      // Never a Wi-Fi machine's reading (the phone doesn't send those).
       await Reading.updateOne(
-        { readingId: r.readingId, version: { $lt: r.version } },
+        { readingId: r.readingId, version: { $lt: r.version }, channel: { $ne: 'wifi' } },
         { $set: doc, $setOnInsert: { readingId: r.readingId } },
         { upsert: true },
       );
@@ -91,12 +100,19 @@ export const saveReadings = async (req, res) => {
   res.json({ results });
 };
 
-// GET /api/readings?date=YYYY-MM-DD[&its=...][&table=N]  -> readings of the date (discarded ones left out)
+// GET /api/readings?date=YYYY-MM-DD[&its=...][&table=N][&channel=bluetooth|wifi][&kind=bp|rbs|weight]
+//   -> readings of the date (discarded ones left out), oldest first
 export const listReadings = async (req, res) => {
   const filter = { screeningDate: req.screeningDate, discarded: false };
   if (req.query.its) filter.its = String(req.query.its);
   if (req.query.table) filter.tableNumber = Number(req.query.table);
-  const readings = await Reading.find(filter, '-_id -__v').sort({ takenAt: 1 }).limit(5000).lean();
+  if (req.query.channel) filter.channel = String(req.query.channel);
+  if (req.query.kind) filter.kind = String(req.query.kind);
+  const readings = await Reading.find(filter, '-_id -__v')
+    .populate('machine', 'name')
+    .sort({ takenAt: 1 })
+    .limit(5000)
+    .lean();
   res.json({ screeningDate: req.screeningDate, count: readings.length, readings });
 };
 

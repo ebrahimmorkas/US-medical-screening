@@ -1,12 +1,18 @@
 import { useState } from 'react';
 import { api } from '../api/client.js';
 
-// Which machine sends a test's reading to the reporter's phone (by Bluetooth). One test per machine.
+// Which machine gives a test's reading. One test per machine.
 const KINDS = [
   { value: 'bp', label: 'BP machine' },
   { value: 'rbs', label: 'RBS glucometer' },
   { value: 'weight', label: 'Weighing scale' },
   { value: 'other', label: 'No machine' },
+];
+
+// How a machine test's readings reach the server
+const CONNECTIONS = [
+  { value: 'bluetooth', label: 'Bluetooth · via reporter phone' },
+  { value: 'wifi', label: 'Wi-Fi · straight to server' },
 ];
 
 export default function TestsSetup({ step, date, tests, onChange }) {
@@ -51,9 +57,18 @@ export default function TestsSetup({ step, date, tests, onChange }) {
       <h2>Step {step} · Tests</h2>
       <p className="muted">
         Add every test done at this screening (e.g. Blood Pressure, Blood Sugar, Weight). For each test, choose the
-        machine whose readings reach the reporter's phone: readings are tagged to people in the order they are
-        searched.
+        machine that gives its reading and how the reading arrives:
       </p>
+      <ul className="muted small">
+        <li>
+          <b>Bluetooth</b>: the machine sends to the reporter's phone, which tags each reading to people in the order
+          they are searched.
+        </li>
+        <li>
+          <b>Wi-Fi</b>: the machine sends straight to the server, with no phone needed (add the machine under Wi-Fi
+          machines below). These readings are received but not tagged to people yet.
+        </li>
+      </ul>
 
       <form onSubmit={add} className="row">
         <input
@@ -108,6 +123,21 @@ export default function TestsSetup({ step, date, tests, onChange }) {
                   </option>
                 ))}
               </select>
+              {t.kind && t.kind !== 'other' && (
+                <select
+                  value={t.connection ?? 'bluetooth'}
+                  onChange={(e) => run(() => api.setTestConnection(date, t._id, e.target.value))}
+                  disabled={busy}
+                  aria-label={`How ${t.name} readings arrive`}
+                  className={t.connection === 'wifi' ? 'wifi' : undefined}
+                >
+                  {CONNECTIONS.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              )}
               <button
                 type="button"
                 className="icon-button"

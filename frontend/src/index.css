@@ -154,3 +154,20 @@ button.secondary.danger:hover:not(:disabled) { background: #fef3f2; border-color
 .tag.role-admin { background: var(--primary); color: #fff; }
 .tag.role-scanner { background: #dbeafe; color: #1e3a8a; }
 .tag.role-reporter { background: #fef3c7; color: #92400e; }
+
+/* ---------- Wi-Fi machines */
+.tests { max-width: 820px; }
+.tests select.wifi { border-color: #2563eb; color: #1e3a8a; }
+.tag.wifi { background: #dbeafe; color: #1e3a8a; }
+.tag.off { background: #fee4e2; color: var(--error); }
+.machines { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 10px; }
+.machines li { border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; }
+.machine-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.machine-head .row { margin: 0; }
+.machine-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.machine-form input[type='number'] { width: 110px; }
+.key-box { background: #ecfdf9; border: 1px solid var(--primary); border-radius: 8px; padding: 12px 14px; margin: 12px 0; }
+.key-box code, .setup-help code { word-break: break-all; }
+.key-box p { margin: 4px 0; }
+.setup-help pre { background: var(--bg); border-radius: 6px; padding: 10px; overflow-x: auto; font-size: 0.85rem; }
+.warn { color: #92400e; }

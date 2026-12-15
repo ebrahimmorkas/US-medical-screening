@@ -26,9 +26,10 @@ const deskFor = async (screeningDate, user) => {
         .sort({ tableAssignedAt: -1 })
         .lean()
     : [];
-  // A person is done when every machine test of the day (BP, RBS, weight) has a reading tagged to them
+  // A person is done when every Bluetooth machine test of the day (BP, RBS, weight) has a reading tagged to them.
+  // Wi-Fi machines send straight to the server and are not tagged to people yet, so they don't count here.
   const tests = testsOf(settings);
-  const machineKinds = tests.map((t) => t.kind).filter((k) => k !== 'other');
+  const machineKinds = tests.filter((t) => t.connection === 'bluetooth').map((t) => t.kind);
   const have = await readingKindsByIts(screeningDate, people.map((p) => p.itsNumber));
   const isDone = (its) => machineKinds.length > 0 && machineKinds.every((k) => have.get(its)?.has(k));
 

@@ -12,6 +12,8 @@ import authRoutes from './routes/auth.routes.js';
 import userRoutes from './routes/user.routes.js';
 import deskRoutes from './routes/desk.routes.js';
 import readingRoutes from './routes/reading.routes.js';
+import machineRoutes from './routes/machine.routes.js';
+import wifiMachineRoutes from './routes/wifiMachine.routes.js';
 import { authenticate, authorize } from './middleware/auth.middleware.js';
 import { notFound, errorHandler } from './middleware/error.middleware.js';
 
@@ -42,6 +44,8 @@ app.get('/', (req, res) => {
 // Open to everyone
 app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes); // login is open; the rest of /api/auth checks the token itself
+// Wi-Fi machines: they send their own machine key instead of a user's sign-in
+app.use('/api/machine', machineRoutes);
 
 // Everything below needs a signed-in account whose role is allowed
 // (see RULES in middleware/auth.middleware.js; anything not listed there is admin-only)
@@ -54,6 +58,7 @@ app.use('/api/scans', scanRoutes);
 app.use('/api/users', userRoutes); // the Users module (super admin only)
 app.use('/api/desk', deskRoutes); // the reporter's table
 app.use('/api/readings', readingRoutes); // BP / RBS / weight machine readings tagged to people
+app.use('/api/wifi-machines', wifiMachineRoutes); // admin: Wi-Fi machines and their keys
 
 app.use(notFound);
 app.use(errorHandler);

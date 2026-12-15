@@ -121,6 +121,9 @@ export const api = {
   // kind: 'bp' | 'rbs' | 'weight' | 'other' - which machine gives the reading; left out = guessed from the name
   addTest: (date, name, kind) => request(`/screening/tests${q({ date })}`, json('POST', kind ? { name, kind } : { name })),
   setTestKind: (date, id, kind) => request(`/screening/tests/${id}${q({ date })}`, json('PATCH', { kind })),
+  // connection: 'bluetooth' (machine -> reporter's phone) | 'wifi' (machine -> server directly)
+  setTestConnection: (date, id, connection) =>
+    request(`/screening/tests/${id}${q({ date })}`, json('PATCH', { connection })),
   renameTest: (date, id, name) => request(`/screening/tests/${id}${q({ date })}`, json('PATCH', { name })),
   removeTest: (date, id) => request(`/screening/tests/${id}${q({ date })}`, { method: 'DELETE' }),
 
@@ -140,4 +143,15 @@ export const api = {
     return request(`/participants/upload${q({ date })}`, { method: 'POST', body: form });
   },
   downloadTemplate: () => downloadFile('/participants/template', 'hof-family-template.xlsx'),
+
+  // Wi-Fi machines (not tied to a date) and the readings they sent
+  getWifiMachines: () => request('/wifi-machines'),
+  createWifiMachine: (machine) => request('/wifi-machines', json('POST', machine)),
+  updateWifiMachine: (id, changes) => request(`/wifi-machines/${id}`, json('PATCH', changes)),
+  replaceWifiMachineKey: (id) => request(`/wifi-machines/${id}/key`, { method: 'POST' }),
+  deleteWifiMachine: (id) => request(`/wifi-machines/${id}`, { method: 'DELETE' }),
+  getReadings: (date, filters = {}) => request(`/readings${q({ date, ...filters })}`),
 };
+
+/** The full address of the API (e.g. https://api.example.com/api), for setting up Wi-Fi machines. */
+export const apiAddress = () => new URL(BASE, window.location.href).href.replace(/\/+$/, '');

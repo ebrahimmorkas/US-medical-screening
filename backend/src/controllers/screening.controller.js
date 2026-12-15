@@ -1,12 +1,24 @@
-import Screening, { TABLE_MODES, TEST_KINDS, guessKind } from '../models/screening.model.js';
+import Screening, { TABLE_MODES, TEST_KINDS, CONNECTIONS, guessKind } from '../models/screening.model.js';
 
 // Settings for one screening date (req.screeningDate, set by requireDate).
 
 export const MAX_TESTS = 100;
 
-/** The tests of a settings document, each with its kind (guessed from the name for older tests). */
+/**
+ * The tests of a settings document, each with its kind (guessed from the name for older tests) and, for a
+ * machine test, how its readings arrive: 'bluetooth' (via the reporter's phone) or 'wifi' (straight to the server).
+ */
 export const testsOf = (doc) =>
-  (doc?.tests ?? []).map((t) => ({ _id: String(t._id), name: t.name, kind: t.kind ?? guessKind(t.name) }));
+  (doc?.tests ?? []).map((t) => {
+    const kind = t.kind ?? guessKind(t.name);
+    return { _id: String(t._id), name: t.name, kind, connection: kind === 'other' ? null : (t.connection ?? 'bluetooth') };
+  });
+
+/** Machine kinds of the date's tests whose readings come over Wi-Fi, e.g. ['bp']. */
+export const wifiKindsOf = (doc) => testsOf(doc).filter((t) => t.connection === 'wifi').map((t) => t.kind);
+
+const connectionProblem = (connection) =>
+  CONNECTIONS.includes(connection) ? null : `connection must be one of: ${CONNECTIONS.join(', ')}`;
 
 const toJSON = (screeningDate, doc) => ({
   screeningDate,
@@ -55,7 +67,8 @@ export const setTableMode = async (req, res) => {
   res.json(toJSON(req.screeningDate, doc));
 };
 
-// POST /api/screening/tests?date=YYYY-MM-DD  { name: "Blood Pressure", kind: "bp" | "rbs" | "weight" | "other" }
+// POST /api/screening/tests?date=YYYY-MM-DD
+//   { name: "Blood Pressure", kind?: "bp" | "rbs" | "weight" | "other", connection?: "bluetooth" | "wifi" }
 export const addTest = async (req, res) => {
   const name = cleanName(req.body?.name);
   if (!name) return res.status(400).json({ error: 'Test name is required' });
@@ -69,13 +82,17 @@ export const addTest = async (req, res) => {
   const kind = req.body?.kind ?? guessKind(name);
   const problem = kindProblem(doc, kind);
   if (problem) return res.status(400).json({ error: problem });
+  const connection = req.body?.connection ?? 'bluetooth';
+  const badConnection = connectionProblem(connection);
+  if (badConnection) return res.status(400).json({ error: badConnection });
 
-  doc.tests.push({ name, kind });
+  doc.tests.push({ name, kind, connection });
   await doc.save();
   res.status(201).json(toJSON(req.screeningDate, doc));
 };
 
-// PATCH /api/screening/tests/:testId?date=YYYY-MM-DD  { name?: "BP", kind?: "bp" | "rbs" | "weight" | "other" }
+// PATCH /api/screening/tests/:testId?date=YYYY-MM-DD
+//   { name?: "BP", kind?: "bp" | "rbs" | "weight" | "other", connection?: "bluetooth" | "wifi" }
 export const renameTest = async (req, res) => {
   const doc = await Screening.findOne({ screeningDate: req.screeningDate });
   const test = doc?.tests.id(req.params.testId);
@@ -94,6 +111,11 @@ export const renameTest = async (req, res) => {
     const problem = kindProblem(doc, req.body.kind, test);
     if (problem) return res.status(400).json({ error: problem });
     test.kind = req.body.kind;
+  }
+  if (req.body?.connection !== undefined) {
+    const problem = connectionProblem(req.body.connection);
+    if (problem) return res.status(400).json({ error: problem });
+    test.connection = req.body.connection;
   }
 
   await doc.save();

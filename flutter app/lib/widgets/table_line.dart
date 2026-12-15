@@ -244,6 +244,7 @@ Future<void> showSimulatorSheet(
   BuildContext context, {
   required List<String> kinds,
   required bool kindsFromTests,
+  List<String> wifiKinds = const [],
   required void Function(String kind, int count) onSimulate,
 }) =>
     showModalBottomSheet<void>(
@@ -267,6 +268,14 @@ Future<void> showSimulatorSheet(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text('No BP, RBS or weight test is set for today, so all are shown.',
                       style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error)),
+                ),
+              if (wifiKinds.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                      '${wifiKinds.map(ReadingKind.label).join(', ')} ${wifiKinds.length == 1 ? 'is' : 'are'} on Wi-Fi '
+                      'today (straight to the server), so not here.',
+                      style: theme.textTheme.bodySmall),
                 ),
               const SizedBox(height: 12),
               for (final kind in kinds)

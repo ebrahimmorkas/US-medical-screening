@@ -203,8 +203,15 @@ class Desk {
 
   const Desk({this.table, this.pending = 0, this.people = const [], this.tables = const [], this.tests = const []});
 
-  /// Machine kinds the day's tests need (e.g. [bp, rbs]); a person is done when they have all of them.
-  List<String> get machineKinds => [for (final t in tests) if (t.fromMachine) t.kind];
+  /// Machine kinds the day's tests read through this phone (Bluetooth, e.g. [bp, rbs]); a person is done when they
+  /// have all of them. Wi-Fi machines send straight to the server and are not tagged here.
+  List<String> get machineKinds => [for (final t in tests) if (t.fromMachine && !t.viaWifi) t.kind];
+
+  /// Machine kinds that come over Wi-Fi today (straight to the server).
+  List<String> get wifiKinds => [for (final t in tests) if (t.viaWifi) t.kind];
+
+  /// The admin set at least one BP / RBS / weight test for today (Bluetooth or Wi-Fi).
+  bool get hasMachineTests => tests.any((t) => t.fromMachine);
 
   factory Desk.fromJson(Map<String, dynamic> j) {
     final mine = j['table'] as Map<String, dynamic>?;

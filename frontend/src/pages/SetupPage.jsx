@@ -4,6 +4,7 @@ import ModeSetup from '../components/ModeSetup.jsx';
 import TablesSetup from '../components/TablesSetup.jsx';
 import TestsSetup from '../components/TestsSetup.jsx';
 import FamilyUpload from '../components/FamilyUpload.jsx';
+import WifiMachines from '../components/WifiMachines.jsx';
 import { api } from '../api/client.js';
 import { formatDate, todayString } from '../utils/date.js';
 
@@ -64,6 +65,7 @@ export default function SetupPage() {
           {showTables && <TablesSetup key={`tables-${date}`} step={++step} date={date} onSaved={loadDates} />}
           <TestsSetup key={`tests-${date}`} step={++step} date={date} tests={settings.tests} onChange={onSettingsChange} />
           <FamilyUpload key={`people-${date}`} step={++step} date={date} onUploaded={loadDates} />
+          <WifiMachines key={`wifi-${date}`} step={++step} date={date} tests={settings.tests} />
         </>
       )}
     </>

@@ -87,8 +87,8 @@ date starts empty. Endpoints marked * need `?date=YYYY-MM-DD`.
 | GET    | `/api/dates`                  | Dates that have data (tables / people counts)         |
 | GET    | `/api/screening`*              | Mode and tests for the date                           |
 | PUT    | `/api/screening/mode`*         | Set mode `{ "tableMode": "assigned" }` or `"not_assigned"` |
-| POST   | `/api/screening/tests`*        | Add a test `{ "name": "Blood Pressure", "kind": "bp" }`. `kind` = which machine gives its reading: `bp`, `rbs`, `weight` (weighing scale) or `other` (no machine); left out, it is guessed from the name. One test per machine |
-| PATCH  | `/api/screening/tests/:id`*    | Rename a test and/or change its machine `{ "name": "BP", "kind": "bp" }` |
+| POST   | `/api/screening/tests`*        | Add a test `{ "name": "Blood Pressure", "kind": "bp" }`. `kind` = which machine gives its reading: `bp`, `rbs`, `weight` (weighing scale) or `other` (no machine); left out, it is guessed from the name. One test per machine. Optional `connection`: `bluetooth` (default; machine → reporter's phone) or `wifi` (machine → server directly) |
+| PATCH  | `/api/screening/tests/:id`*    | Rename a test and/or change its machine or connection `{ "name": "BP", "kind": "bp", "connection": "wifi" }` |
 | DELETE | `/api/screening/tests/:id`*    | Remove a test                                         |
 | GET    | `/api/tables`*                 | List screening tables, each with `people` = how many are assigned to it |
 | PUT    | `/api/tables`*                 | Set number of tables `{ "count": 5 }`                 |
@@ -105,7 +105,14 @@ date starts empty. Endpoints marked * need `?date=YYYY-MM-DD`.
 | POST   | `/api/desk/release`*           | Reporter: leave a table I chose (not one the admin gave) |
 | GET    | `/api/desk/person`*            | Reporter: one person's current table `?its=` (404 "ITS Not present") |
 | POST   | `/api/readings`                | Reporter/admin: BP / RBS / weight machine readings from the app `{ "readings": [{ readingId, screeningDate, tableNumber, kind, values, takenAt, its, discarded, version, deviceId, source }] }`. A reading is stored once per `readingId`; a higher `version` replaces it (re-tagged or discarded), a same or older one is `stale`. Values (`bp`: systolic, diastolic, pulse in mmHg/bpm; `rbs`: glucose in mg/dL; `weight`: weight in kg, stored with 1 decimal) are range-checked (`rejected`) |
-| GET    | `/api/readings`*               | Readings of the date, discarded ones left out (`?its=`, `?table=`) |
+| GET    | `/api/readings`*               | Readings of the date, discarded ones left out (`?its=`, `?table=`, `?channel=bluetooth` or `wifi`, `?kind=`) |
+| GET    | `/api/wifi-machines`           | Admin: the Wi-Fi machines (not tied to a date) |
+| POST   | `/api/wifi-machines`           | Admin: add one `{ name, kind: "bp"/"rbs"/"weight", tableNumber? }` → 201 `{ machine, key }` (the key is shown only here) |
+| PATCH  | `/api/wifi-machines/:id`       | Admin: `{ name?, kind?, tableNumber?, enabled? }`; a disabled machine's readings are refused |
+| POST   | `/api/wifi-machines/:id/key`   | Admin: a new key `{ machine, key }`; the old key stops working |
+| DELETE | `/api/wifi-machines/:id`       | Admin: delete it (its readings are kept) |
+| GET    | `/api/machine`                 | **Machine key**, not a sign-in: the machine's name, kind, today's screening date and how today's test is connected |
+| POST   | `/api/machine/readings`        | **Machine key**: a Wi-Fi machine's reading(s), see *Wi-Fi machines* below |
 | GET    | `/api/participants/:its/family`* | HOF and all family members of a person              |
 | GET    | `/api/participants/template`  | Download a sample Excel template                      |
 | DELETE | `/api/participants`*           | Remove all people for that date                         |
@@ -189,6 +196,26 @@ memory that are not from today are ignored, and each reading is used once even i
 Library: `flutter_reactive_ble` (BSD). `flutter_blue_plus` was not used: its current license needs a paid
 licence for for-profit use and sends build-time telemetry.
 For testing without a machine: reporter menu ⋮ → **Machine simulator (testing)**.
+
+**Wi-Fi machines** (no reporter's phone needed). On the Setup page, each machine test (BP / RBS / weight) is set to
+**Bluetooth** (the flow above) or **Wi-Fi**, separately, e.g. BP on Wi-Fi and RBS on Bluetooth. A Wi-Fi machine
+sends its readings straight to the server. For now they are only received and stored (`channel: "wifi"`,
+`its: null`), not tagged to people. The phone ignores a Bluetooth reading of a test set to Wi-Fi. Wi-Fi tests
+don't count toward a person being *done*.
+- Add the machine under **Wi-Fi machines** on the Setup page (name, BP / RBS / weight, optional table). The
+  key is shown once: put it in the machine (or the small Wi-Fi gateway in front of it). **New key**
+  replaces a lost one; **Disable** refuses its readings. The card lists the date's Wi-Fi readings as they
+  arrive (every 10 s).
+- The machine sends `POST /api/machine/readings` with `Authorization: Bearer <key>` (or `X-Machine-Key: <key>`) and a
+  JSON body (any Content-Type). The kind is the machine's own:
+  `bp` `{ "systolic": 128, "diastolic": 84, "pulse": 72 }` · `rbs` `{ "glucose": 112, "unit": "mg/dL" }` (or
+  `mmol/L`) · `weight` `{ "weight": 72.4, "unit": "kg" }` (or `lb`). Numbers may be text. Optional: `takenAt` (ISO
+  time, or epoch seconds/ms), `id` (the machine's reading number: sent again, it is stored once), `screeningDate`.
+  Several at once: `{ "readings": [ ... ] }`. Each result is `saved`, `duplicate` or `rejected` (with a message);
+  a single rejected reading answers 400, and an unknown or disabled key 401.
+- Without `screeningDate`, a reading goes to the day it arrives, in `SCREENING_TIMEZONE` (default `Asia/Kolkata`).
+  One taken on another day (an old reading from the machine's memory) is rejected, like with Bluetooth.
+- Testing without a machine: in `backend/`, `npm run wifi-sim -- <key> [count] [server]`.
 On the admin Setup page, choose each test's machine (BP machine / RBS glucometer / Weighing scale / No machine); a test named e.g. "Weight" gets the scale automatically.
 "Check for updates" sends the stored version, so an unchanged date costs one tiny request.
 Set the server address with the server icon on the home screen (emulator: `http://10.0.2.2:<port>`,

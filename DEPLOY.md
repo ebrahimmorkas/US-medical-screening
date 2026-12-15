@@ -44,6 +44,7 @@ Render and Vercel deploy from the GitHub repository, so the code must be pushed 
    | `SUPERADMIN_USERNAME` | `superadmin` |
    | `SUPERADMIN_PASSWORD` | a long new password (used only on the very first start) |
    | `SESSION_DAYS` | `30` |
+   | `SCREENING_TIMEZONE` | optional, default `Asia/Kolkata`: a Wi-Fi machine's reading goes to the screening date of the day it arrives, in this time zone |
 
    Don't set `PORT`: Render sets it.
 4. Deploy. Check `https://<name>.onrender.com/api/health` shows `{"status":"ok", ...}`.
